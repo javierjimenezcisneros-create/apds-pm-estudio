@@ -1595,6 +1595,38 @@ function renderPersona(nombre) {
   const estaIds        = new Set(estaSemana.map(p => p.id));
   const otrosProyectos = todos.filter(p => !prioIds.has(p.id) && !estaIds.has(p.id));
 
+  // To-Do: proyectos con ATENCIÓN MÁXIMA, ALERTA o ATENCIÓN ALTA que tengan acción concreta
+  const NIVELES_TODO = new Set(['ATENCIÓN MÁXIMA','ALERTA','ATENCIÓN ALTA']);
+  const todoItems = todos
+    .filter(p => {
+      const niv = (p.atencion||'').trim().toUpperCase();
+      return NIVELES_TODO.has(niv) && p.accion && p.accion.trim() && p.accion.trim() !== '—';
+    })
+    .sort((a,b) => atLevel(a) - atLevel(b));
+
+  let todoHtml = '';
+  if (todoItems.length) {
+    const nivelColor = niv => {
+      const n = (niv||'').trim().toUpperCase();
+      if (n === 'ATENCIÓN MÁXIMA') return '#c0392b';
+      if (n === 'ALERTA')          return '#e67e22';
+      return '#d4ac0d';
+    };
+    const rows = todoItems.map(p => {
+      const acciones = p.accion.split(/[·\n]/).map(a => a.trim()).filter(Boolean);
+      return acciones.map((a,i) => `
+        <div style="display:flex;align-items:baseline;gap:10px;padding:6px 0;${i>0?'padding-left:112px;':''}border-bottom:1px solid rgba(0,0,0,0.05);">
+          ${i===0 ? `<span style="font-size:10px;font-weight:600;color:${nivelColor(p.atencion)};min-width:102px;letter-spacing:.04em;text-transform:uppercase;">${p.nombre}</span>` : ''}
+          <span style="font-size:13px;color:var(--ink1);flex:1;">— ${a}</span>
+        </div>`).join('');
+    }).join('');
+    todoHtml = `
+    <div style="background:#fafaf8;border:1px solid #e8e4dc;border-radius:8px;padding:16px 20px;margin-bottom:20px;">
+      <div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--ink3);text-transform:uppercase;margin-bottom:10px;">TO-DO · MÍNIMOS ESTA SEMANA</div>
+      ${rows}
+    </div>`;
+  }
+
   const indiceHtml = `
     <div class="idx-nav" style="margin-bottom:20px;">
       ${indexBtn('sec-PRIORIDAD',       '● PRIORIDAD',       BG_ALERTA,   BORDE_ALERTA,   prioridad.length)}
@@ -1608,6 +1640,7 @@ function renderPersona(nombre) {
       <div class="view-sub">${todos.length} proyecto${todos.length!==1?'s':''}</div>
     </div>
   </div>
+  ${todoHtml}
   ${indiceHtml}`;
 
   if (prioridad.length) {
