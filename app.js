@@ -713,6 +713,8 @@ function activateTab(id) {
     if (nombre) {
       renderPersona(nombre);
       sbInyectarTodosEnVista(nombre);
+      // Restaurar checks guardados tras renderizar el TO-DO
+      setTimeout(() => sbAplicarChecksGuardados(), 150);
     }
   }
 }
@@ -1591,11 +1593,18 @@ function renderPersona(nombre) {
     };
     const rows = todoItems.map(p => {
       const acciones = p.obs.split(/[·\n]/).map(a => a.trim()).filter(Boolean);
-      return acciones.map((a, i) => `
-        <div style="display:flex;align-items:baseline;gap:10px;padding:5px 0;${i > 0 ? 'padding-left:110px;' : ''}border-bottom:1px solid rgba(0,0,0,0.05);">
-          ${i === 0 ? `<span style="font-size:10px;font-weight:600;color:${nivelColor(p.atencion)};min-width:100px;letter-spacing:.04em;text-transform:uppercase;flex-shrink:0;">${p.nombre}</span>` : ''}
-          <span style="font-size:13px;color:var(--ink1);flex:1;">— ${a}</span>
-        </div>`).join('');
+      return acciones.map((a, i) => {
+        const checkKey = btoa(unescape(encodeURIComponent((nombre + '|' + p.nombre + '|' + a).slice(0,120)))).replace(/[^a-zA-Z0-9]/g,'').slice(0,32);
+        return `
+        <div id="todo-row-${checkKey}" style="display:flex;align-items:center;gap:10px;padding:5px 0;${i > 0 ? 'padding-left:110px;' : ''}border-bottom:1px solid rgba(0,0,0,0.05);">
+          ${i === 0 ? `<span style="font-size:10px;font-weight:600;color:${nivelColor(p.atencion)};min-width:100px;letter-spacing:.04em;text-transform:uppercase;flex-shrink:0;">${p.nombre}</span>` : '<span style="min-width:100px;flex-shrink:0;"></span>'}
+          <input type="checkbox" id="chk-${checkKey}"
+            style="width:15px;height:15px;flex-shrink:0;cursor:pointer;accent-color:#4a2020;"
+            onchange="sbToggleTodoCheck(this,'${checkKey}','${nombre}','${p.nombre.replace(/'/g,'\\'')}','${a.replace(/'/g,'\\'').replace(/"/g,'&quot;').slice(0,80)}')">
+          <label for="chk-${checkKey}" id="lbl-${checkKey}"
+            style="font-size:13px;color:var(--ink1);flex:1;cursor:pointer;">— ${a}</label>
+        </div>`;
+      }).join('');
     }).join('');
     todoHtml = `
     <div style="background:#fafaf8;border:1px solid #e8e4dc;border-radius:8px;padding:14px 18px;margin-bottom:18px;">
@@ -2078,6 +2087,58 @@ async function sbDecision(comentarioId, decision, proyecto, contenedorId) {
   // await SB.notificar('aprobacion', proyecto, 'PM', texto);
 
   await sbRenderComentarios(proyecto, contenedorId);
+}
+
+/* ══════════════════════════════════════════════════════════
+   CHECKS DEL TO-DO (Excel → estado en Supabase tabla config)
+   Clave: "todocheck_<checkKey>" → valor: "1" (hecho) o "0"
+   ══════════════════════════════════════════════════════════ */
+
+async function sbCargarChecks() {
+  // Lee todos los checks de config cuya clave empieza por "todocheck_"
+  const rows = await SB.get('config', 'clave=like.todocheck_%');
+  const mapa = {};
+  rows.forEach(r => { mapa[r.clave] = r.valor; });
+  return mapa;
+}
+
+async function sbToggleTodoCheck(checkbox, checkKey, responsable, proyecto, accion) {
+  const hecho = checkbox.checked;
+  const clave = 'todocheck_' + checkKey;
+
+  // Guardar en Supabase (upsert via POST con Prefer: resolution=merge-duplicates)
+  try {
+    await fetch(`${SB.url}/rest/v1/config`, {
+      method: 'POST',
+      headers: { ...SB._h(), 'Prefer': 'resolution=merge-duplicates' },
+      body: JSON.stringify({ clave, valor: hecho ? '1' : '0' })
+    });
+  } catch { /* silencioso */ }
+
+  // Actualizar visual inmediatamente
+  const lbl = document.getElementById('lbl-' + checkKey);
+  if (lbl) {
+    lbl.style.textDecoration = hecho ? 'line-through' : 'none';
+    lbl.style.color = hecho ? 'var(--ink3)' : 'var(--ink1)';
+    lbl.style.opacity = hecho ? '0.55' : '1';
+  }
+}
+
+async function sbAplicarChecksGuardados() {
+  const mapa = await sbCargarChecks();
+  Object.entries(mapa).forEach(([clave, valor]) => {
+    if (!clave.startsWith('todocheck_')) return;
+    const checkKey = clave.replace('todocheck_', '');
+    const hecho = valor === '1';
+    const chk = document.getElementById('chk-' + checkKey);
+    const lbl = document.getElementById('lbl-' + checkKey);
+    if (chk) chk.checked = hecho;
+    if (lbl) {
+      lbl.style.textDecoration = hecho ? 'line-through' : 'none';
+      lbl.style.color = hecho ? 'var(--ink3)' : 'var(--ink1)';
+      lbl.style.opacity = hecho ? '0.55' : '1';
+    }
+  });
 }
 
 /* ── sbInyectarTodosEnVista — ver función abajo ─────────── */
