@@ -1539,7 +1539,13 @@ function renderJavi() {
   const ausHtml = renderAusenciasPendientes(false);
   if (ausHtml) html += ausHtml;
 
-  document.getElementById('view').innerHTML = html;
+  document.getElementById('vi
+  const _todoNiveles = new Set(['ATENCIÓN MÁXIMA','ATENCIÓN MAXIMA','ALERTA','ATENCIÓN ALTA']);
+  const todoItems = todos.filter(p => { const niv = (p.atencion||'').trim().toUpperCase(); return _todoNiveles.has(niv) && p.obs && p.obs.trim() && p.obs.trim() !== '—'; }).sort((a,b) => atLevel(a)-atLevel(b));
+  let todoHtml = '';
+  if (todoItems.length) { todoHtml = '<div style="background:#fafaf8;border:1px solid #e8e4dc;border-radius:8px;padding:14px 18px;margin-bottom:18px;"><div style="font-size:10px;font-weight:700;color:var(--ink3);text-transform:uppercase;margin-bottom:8px;">TO-DO · MÍNIMOS ESTA SEMANA</div>' + todoItems.map(p => '<div style="padding:4px 0;font-size:13px;"><strong style="color:#c0392b;font-size:10px;">' + p.nombre + '</strong> — ' + (p.obs||'').trim() + '</div>').join('') + '</div>'; }
+  html = todoHtml + html;
+ew').innerHTML = html;
 }
 
 /* ── Render Persona ──────────────────────────────────────── */
