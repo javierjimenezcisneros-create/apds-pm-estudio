@@ -578,6 +578,22 @@ function openModal(id) {
   document.getElementById('modal-bg')?.addEventListener('click', e => {
     if (e.target.id === 'modal-bg') closeModal();
   });
+
+  // Inyectar comentarios Supabase en el modal
+  setTimeout(() => {
+    const bg   = document.getElementById('modal-bg');
+    if (!bg) return;
+    const titulo = bg.querySelector('.modal-title')?.textContent?.trim() || proj.nombre;
+    const foot   = bg.querySelector('.modal-foot');
+    if (!foot) return;
+
+    const secId = 'sb-com-modal';
+    const sec   = document.createElement('div');
+    sec.style.cssText = 'padding:16px 20px 4px;border-top:1px solid var(--line);';
+    sec.innerHTML = `<div id="${secId}"><div style="font-size:12px;color:var(--ink3);">Cargando comentarios…</div></div>`;
+    foot.parentNode.insertBefore(sec, foot);
+    sbRenderComentarios(titulo, secId);
+  }, 60);
 }
 
 function closeModal() {
@@ -652,8 +668,6 @@ function buildTabs() {
             style="font-weight:600;">ALEJANDRA · DIRECCIÓN</button>`;
   html += `<button class="tab tab-master${curTab==='javi'?' active':''}" data-tab="javi"
             style="font-weight:600;">JAVIER · CENTRO DE CONTROL</button>`;
-  html += `<button class="tab${curTab==='visualizacion'?' active':''}" data-tab="visualizacion"
-            style="font-weight:500;">RENDERS · VISUALIZACIÓN</button>`;
 
   // Separador
   html += `<div style="width:1px;background:var(--line);margin:4px 4px;align-self:stretch;opacity:.4;"></div>`;
@@ -687,9 +701,8 @@ function activateTab(id) {
   document.querySelectorAll('#tabs .tab').forEach(b =>
     b.classList.toggle('active', b.dataset.tab === id));
 
-  if      (id === 'alejandra')    renderAlejandra();
-  else if (id === 'javi')         renderJavi();
-  else if (id === 'visualizacion') renderVisualizacion();
+  if      (id === 'alejandra') renderAlejandra();
+  else if (id === 'javi')      renderJavi();
   else if (id.startsWith('p__')) {
     const slug   = id.slice(3);
     // Buscar la persona cuyo slug coincida
@@ -697,7 +710,10 @@ function activateTab(id) {
       const ns = n.toLowerCase().replace(/\s+/g,'_').replace(/[áa]/g,'a').replace(/[éeê]/g,'e');
       return ns === slug;
     });
-    if (nombre) renderPersona(nombre);
+    if (nombre) {
+      renderPersona(nombre);
+      sbInyectarTodosEnVista(nombre);
+    }
   }
 }
 
@@ -781,7 +797,7 @@ function renderAlejandra() {
   // ── Bloque 4: RESUELTAS — JSON resueltas con decisión adoptada
   const sem = hoySemana();
   const hoy = new Date(); hoy.setHours(0,0,0,0);
-  const VENTANA_HITOS = 14; // días
+  const VENTANA_HITOS = 21; // días
 
   // ── Datos del Excel ──────────────────────────────────────────
   const master = (typeof MASTER_DATA !== 'undefined') ? (MASTER_DATA || []) : [];
@@ -947,46 +963,7 @@ function renderAlejandra() {
     </div>`;
   }
 
-  // ── Bloque 1b: ATENCIÓN URGENTE — por estado del proyecto (sin sesión Ale requerida) ──
-  const proyUrgentes = (typeof ALE_URGENTE !== 'undefined' ? ALE_URGENTE : [])
-    .filter(p => p.nivel === 'ATENCIÓN MÁXIMA' || p.nivel === 'ATENCIÓN ALTA')
-    .sort((a, b) => {
-      if (a.nivel === 'ATENCIÓN MÁXIMA' && b.nivel !== 'ATENCIÓN MÁXIMA') return -1;
-      if (b.nivel === 'ATENCIÓN MÁXIMA' && a.nivel !== 'ATENCIÓN MÁXIMA') return 1;
-      return a.nombre.localeCompare(b.nombre);
-    });
-
-  if (proyUrgentes.length) {
-    html += `<div id="ale-urgente" class="panel" style="background:var(--bg2);border-left:3px solid #c06000;">
-      <div class="panel-head">
-        <span class="eyebrow" style="color:#c06000;">ATENCIÓN URGENTE</span>
-        <span style="font-size:11px;color:var(--ink3);font-weight:300;margin-left:6px;">${proyUrgentes.length} proyecto${proyUrgentes.length!==1?'s':''} · urgencia por estado, no por sesión</span>
-      </div>
-      <div class="tbl-wrap"><table class="tbl" style="width:100%;">
-        <thead><tr>
-          <th style="width:24%;">Proyecto</th>
-          <th style="width:14%;">Nivel</th>
-          <th style="width:46%;">Próximo hito / situación</th>
-          <th style="width:16%;">Fecha</th>
-        </tr></thead>
-        <tbody>${proyUrgentes.map(p => {
-          const esMax = p.nivel === 'ATENCIÓN MÁXIMA';
-          const nivelColor = esMax ? '#8b0000' : '#c06000';
-          const nivelIcon  = esMax ? '●' : '▲';
-          return `<tr style="border-top:1px solid var(--rule);">
-            <td style="padding:7px 4px 7px 0;font-size:12px;font-weight:500;vertical-align:top;">${p.nombre||'—'}<br>
-              <span style="font-size:10px;color:var(--ink3);font-weight:400;">${p.dept||''}</span></td>
-            <td style="padding:7px 4px;vertical-align:top;">
-              <span style="font-size:9px;font-weight:700;color:${nivelColor};text-transform:uppercase;letter-spacing:.5px;">${nivelIcon} ${p.nivel}</span></td>
-            <td style="padding:7px 4px;font-size:11.5px;color:var(--ink2);vertical-align:top;">${p.hito||'—'}${p.bloqueador && p.bloqueador !== '—' ? '<br><span style="font-size:10px;color:#8b0000;">⚠ ' + p.bloqueador + '</span>' : ''}</td>
-            <td style="padding:7px 0 7px 4px;font-size:11px;color:var(--ink3);vertical-align:top;">${_fmtMaster(p.fecha)}</td>
-          </tr>`;
-        }).join('')}</tbody>
-      </table></div>
-    </div>`;
-  }
-
-  // ── Bloque 2: Hitos próximos (≤14 días, Excel) ───────────────
+  // ── Bloque 2: Hitos próximos (≤21 días, Excel) ───────────────
   if (hitosDedup.length) {
     function hitoDiasStr(dias) {
       if (dias === 0) return `<span style="color:#c00;font-weight:600;">hoy</span>`;
@@ -998,7 +975,7 @@ function renderAlejandra() {
     html += `<div id="ale-hitos" class="panel" style="background:var(--bg2);border-left:3px solid ${BORDE_PROX};">
       <div class="panel-head">
         <span class="eyebrow">HITOS PRÓXIMOS</span>
-        <span style="font-size:11px;color:var(--ink3);font-weight:300;margin-left:6px;">próximos 14 días · ${hitosDedup.length}</span>
+        <span style="font-size:11px;color:var(--ink3);font-weight:300;margin-left:6px;">próximos 21 días · ${hitosDedup.length}</span>
       </div>
       <div class="tbl-wrap"><table class="tbl" style="width:100%;">
         <thead><tr>
@@ -1581,13 +1558,7 @@ function renderJavi() {
   const ausHtml = renderAusenciasPendientes(false);
   if (ausHtml) html += ausHtml;
 
-  
-  const _todoNiveles = new Set(['ATENCIÓN MÁXIMA','ATENCIÓN MAXIMA','ALERTA','ATENCIÓN ALTA']);
-  const todoItems = todos.filter(p => { const niv = (p.atencion||'').trim().toUpperCase(); return _todoNiveles.has(niv) && p.obs && p.obs.trim() && p.obs.trim() !== '—'; }).sort((a,b) => atLevel(a)-atLevel(b));
-  let todoHtml = '';
-  if (todoItems.length) { todoHtml = '<div style="background:#fafaf8;border:1px solid #e8e4dc;border-radius:8px;padding:14px 16px;margin-bottom:16px;"><div style="font-size:9px;font-weight:700;letter-spacing:.8px;color:#8b6f47;text-transform:uppercase;margin-bottom:10px;">TO-DO · MÍNIMOS ESTA SEMANA</div>' + todoItems.map(p => '<div style="font-size:12px;padding:4px 0;border-top:1px solid #ede9e0;"><span style="font-weight:600;">' + p.nombre + '</span> — ' + (p.obs||'').trim() + '</div>').join('') + '</div>'; }
-  html = todoHtml + html;
-document.getElementById('view').innerHTML = html;
+  document.getElementById('view').innerHTML = html;
 }
 
 /* ── Render Persona ──────────────────────────────────────── */
@@ -1601,12 +1572,12 @@ function renderPersona(nombre) {
   const estaIds        = new Set(estaSemana.map(p => p.id));
   const otrosProyectos = todos.filter(p => !prioIds.has(p.id) && !estaIds.has(p.id));
 
-  // To-Do: proyectos con ATENCIÓN MÁXIMA, ALERTA o ATENCIÓN ALTA que tengan acción concreta
-  const NIVELES_TODO = new Set(['ATENCIÓN MÁXIMA','ALERTA','ATENCIÓN ALTA']);
+  // ── TO-DO: proyectos con atención elevada que tienen acción concreta ──
+  const _todoNiveles = new Set(['ATENCIÓN MÁXIMA','ATENCIÓN MAXIMA','ALERTA','ATENCIÓN ALTA']);
   const todoItems = todos
     .filter(p => {
       const niv = (p.atencion||'').trim().toUpperCase();
-      return NIVELES_TODO.has(niv) && p.accion && p.accion.trim() && p.accion.trim() !== '—';
+      return _todoNiveles.has(niv) && p.obs && p.obs.trim() && p.obs.trim() !== '—';
     })
     .sort((a,b) => atLevel(a) - atLevel(b));
 
@@ -1614,21 +1585,21 @@ function renderPersona(nombre) {
   if (todoItems.length) {
     const nivelColor = niv => {
       const n = (niv||'').trim().toUpperCase();
-      if (n === 'ATENCIÓN MÁXIMA') return '#c0392b';
-      if (n === 'ALERTA')          return '#e67e22';
-      return '#d4ac0d';
+      if (n.includes('MÁXIMA') || n.includes('MAXIMA')) return '#c0392b';
+      if (n === 'ALERTA')   return '#e67e22';
+      return '#c8991a';
     };
     const rows = todoItems.map(p => {
-      const acciones = p.accion.split(/[·\n]/).map(a => a.trim()).filter(Boolean);
-      return acciones.map((a,i) => `
-        <div style="display:flex;align-items:baseline;gap:10px;padding:6px 0;${i>0?'padding-left:112px;':''}border-bottom:1px solid rgba(0,0,0,0.05);">
-          ${i===0 ? `<span style="font-size:10px;font-weight:600;color:${nivelColor(p.atencion)};min-width:102px;letter-spacing:.04em;text-transform:uppercase;">${p.nombre}</span>` : ''}
+      const acciones = p.obs.split(/[·\n]/).map(a => a.trim()).filter(Boolean);
+      return acciones.map((a, i) => `
+        <div style="display:flex;align-items:baseline;gap:10px;padding:5px 0;${i > 0 ? 'padding-left:110px;' : ''}border-bottom:1px solid rgba(0,0,0,0.05);">
+          ${i === 0 ? `<span style="font-size:10px;font-weight:600;color:${nivelColor(p.atencion)};min-width:100px;letter-spacing:.04em;text-transform:uppercase;flex-shrink:0;">${p.nombre}</span>` : ''}
           <span style="font-size:13px;color:var(--ink1);flex:1;">— ${a}</span>
         </div>`).join('');
     }).join('');
     todoHtml = `
-    <div style="background:#fafaf8;border:1px solid #e8e4dc;border-radius:8px;padding:16px 20px;margin-bottom:20px;">
-      <div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--ink3);text-transform:uppercase;margin-bottom:10px;">TO-DO · MÍNIMOS ESTA SEMANA</div>
+    <div style="background:#fafaf8;border:1px solid #e8e4dc;border-radius:8px;padding:14px 18px;margin-bottom:18px;">
+      <div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--ink3);text-transform:uppercase;margin-bottom:8px;">TO-DO · MÍNIMOS ESTA SEMANA</div>
       ${rows}
     </div>`;
   }
@@ -1646,8 +1617,7 @@ function renderPersona(nombre) {
       <div class="view-sub">${todos.length} proyecto${todos.length!==1?'s':''}</div>
     </div>
   </div>
-  ${todoHtml}
-  ${indiceHtml}`;
+  ${todoHtml}${indiceHtml}`;
 
   if (prioridad.length) {
     html += `<div id="sec-PRIORIDAD" class="panel" style="background:${BG_ALERTA};border-left:3px solid ${BORDE_ALERTA};">
@@ -1790,78 +1760,351 @@ function init() {
   if (ub && META?.updated) ub.textContent = 'Datos: ' + META.updated;
 }
 
-// ── RENDERS · VISUALIZACIÓN ──────────────────────────────────────────────────
-function renderVisualizacion() {
-  const el = document.getElementById('content');
-  if (!el) return;
+/* ═══════════════════════════════════════════════════════════
+   MÓDULO SUPABASE — Backend persistente
+   Tablas: todos, comentarios, aprobaciones, actividad, config
+   ═══════════════════════════════════════════════════════════ */
 
-  const data = (typeof VISUALIZACION_DATA !== 'undefined') ? (VISUALIZACION_DATA || []) : [];
+const SB = {
+  url: 'https://jbntfrdosvzpfbsqpjne.supabase.co',
+  key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpibnRmcmRvc3Z6cGZic3Fwam5lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MzM3Njk0NTgsImV4cCI6MjA0OTM0NTQ1OH0.JfORsXFO1fFe00EM7sWRUSJAONPDtjPJMuH6y3VRPSI',
+  WORKER: 'https://apds-email.javierjimenezcisneros.workers.dev/',
 
-  // Separar por colaborador (un proyecto puede aparecer en varias secciones)
-  function proysByColaborador(nombre) {
-    return data.filter(p => {
-      const v = (p.visualizacion || '').toLowerCase();
-      return v.includes(nombre.toLowerCase());
-    });
+  _h() {
+    return { 'Content-Type':'application/json', 'apikey': this.key, 'Authorization': 'Bearer '+this.key };
+  },
+
+  async get(tabla, params='') {
+    try {
+      const r = await fetch(`${this.url}/rest/v1/${tabla}?${params}`, { headers: this._h() });
+      if (!r.ok) return [];
+      return await r.json();
+    } catch { return []; }
+  },
+
+  async post(tabla, data) {
+    try {
+      const r = await fetch(`${this.url}/rest/v1/${tabla}`, {
+        method: 'POST',
+        headers: { ...this._h(), 'Prefer': 'return=representation' },
+        body: JSON.stringify(data)
+      });
+      if (!r.ok) return null;
+      const j = await r.json();
+      return Array.isArray(j) ? j[0] : j;
+    } catch { return null; }
+  },
+
+  async patch(tabla, id, data) {
+    try {
+      const r = await fetch(`${this.url}/rest/v1/${tabla}?id=eq.${id}`, {
+        method: 'PATCH',
+        headers: { ...this._h(), 'Prefer': 'return=representation' },
+        body: JSON.stringify(data)
+      });
+      if (!r.ok) return null;
+      const j = await r.json();
+      return Array.isArray(j) ? j[0] : j;
+    } catch { return null; }
+  },
+
+  async notificar(tipo, proyecto, autor, texto) {
+    try {
+      await fetch(this.WORKER, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tipo, proyecto, autor, texto })
+      });
+    } catch { /* silencioso */ }
+  }
+};
+
+/* ── Quién está usando la app ahora mismo ──────────────────── */
+function sbUsuarioActual() {
+  // Se determina por la pestaña activa: si eres Javier → 'PM'
+  // Si eres una persona del equipo → tu nombre
+  const tab = document.querySelector('.tab.active')?.dataset?.tab;
+  if (!tab || tab === 'alejandra' || tab === 'javier') return 'PM';
+  return tab.charAt(0).toUpperCase() + tab.slice(1);
+}
+
+/* ══════════════════════════════════════════════════════════
+   TO-DOS POR PERSONA (pestaña individual)
+   Muestra las tareas asignadas en Supabase a esta persona
+   ══════════════════════════════════════════════════════════ */
+
+async function sbRenderTodosPersona(nombre, contenedorId) {
+  const contenedor = document.getElementById(contenedorId);
+  if (!contenedor) return;
+
+  contenedor.innerHTML = '<div style="font-size:12px;color:var(--ink3);padding:8px 0;">Cargando tareas…</div>';
+
+  const todos = await SB.get('todos',
+    `responsable=eq.${encodeURIComponent(nombre)}&estado=neq.COMPLETADA&order=prioridad.asc,fecha_limite.asc`
+  );
+
+  if (!todos.length) {
+    contenedor.innerHTML = '<div style="font-size:12px;color:var(--ink3);padding:8px 0;">Sin tareas pendientes asignadas.</div>';
+    return;
   }
 
-  const challan = proysByColaborador('challan');
-  const pancho  = proysByColaborador('pancho');
-  const mauro   = proysByColaborador('mauro');
+  const colPrioridad = { URGENTE:'#c0392b', ALTA:'#e67e22', NORMAL:'#2a7a3a', BAJA:'#888' };
+  const colEstado    = { PENDIENTE:'#888', EN_CURSO:'#2a7a3a', BLOQUEADA:'#c0392b', ARRASTRADA:'#e67e22' };
 
-  const totalUnico = data.length;
-
-  function renderSection(titulo, proyectos, color, icono) {
-    if (!proyectos.length) return `
-      <div class="panel" style="background:var(--bg2);border-left:3px solid ${color};opacity:.5;">
-        <div class="panel-head">
-          <span class="eyebrow" style="color:${color};">${icono} ${titulo}</span>
-          <span style="font-size:11px;color:var(--ink3);font-weight:300;margin-left:6px;">sin proyectos asignados</span>
-        </div>
-      </div>`;
-
-    return `<div class="panel" style="background:var(--bg2);border-left:3px solid ${color};">
-      <div class="panel-head">
-        <span class="eyebrow" style="color:${color};">${icono} ${titulo}</span>
-        <span style="font-size:11px;color:var(--ink3);font-weight:300;margin-left:6px;">${proyectos.length} proyecto${proyectos.length!==1?'s':''}</span>
+  const rows = todos.map(t => `
+    <div style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line);"
+         data-todo-id="${t.id}">
+      <span style="font-size:10px;font-weight:700;color:${colPrioridad[t.prioridad]||'#888'};min-width:54px;padding-top:2px;text-transform:uppercase;">${t.prioridad}</span>
+      <div style="flex:1;min-width:0;">
+        <div style="font-size:13px;color:var(--ink1);font-weight:500;">${t.descripcion}</div>
+        <div style="font-size:11px;color:var(--ink3);margin-top:2px;">${t.proyecto}${t.fecha_limite?' · '+t.fecha_limite:''}</div>
+        ${t.notas?`<div style="font-size:11px;color:var(--ink2);margin-top:3px;font-style:italic;">${t.notas}</div>`:''}
       </div>
-      <div class="tbl-wrap"><table class="tbl" style="width:100%;">
-        <thead><tr>
-          <th style="width:24%;">Proyecto</th>
-          <th style="width:14%;">Depto</th>
-          <th style="width:28%;">Visualización</th>
-          <th style="width:34%;">Próximo hito</th>
-        </tr></thead>
-        <tbody>${proyectos.map(p => `<tr style="border-top:1px solid var(--rule);">
-          <td style="padding:7px 4px 7px 0;font-size:12px;font-weight:500;vertical-align:top;">${p.nombre||'—'}</td>
-          <td style="padding:7px 4px;font-size:11px;color:var(--ink3);vertical-align:top;">${p.dept||'—'}</td>
-          <td style="padding:7px 4px;font-size:11.5px;vertical-align:top;">${p.visualizacion||'—'}</td>
-          <td style="padding:7px 0 7px 4px;font-size:11px;color:var(--ink2);vertical-align:top;">${p.hito||'—'}<br>
-            <span style="font-size:10px;color:var(--ink3);">${_fmtMaster(p.fecha)}</span></td>
-        </tr>`).join('')}</tbody>
-      </table></div>
-    </div>`;
-  }
+      <span style="font-size:10px;font-weight:600;color:${colEstado[t.estado]||'#888'};white-space:nowrap;">${t.estado.replace('_',' ')}</span>
+      <div style="display:flex;gap:4px;flex-shrink:0;">
+        ${t.estado !== 'EN_CURSO' ? `<button onclick="sbCambiarEstadoTodo('${t.id}','EN_CURSO','${nombre}','${contenedorId}')"
+          style="font-size:10px;padding:3px 8px;border:1px solid var(--line);border-radius:3px;background:var(--bg2);cursor:pointer;color:var(--ink2);">▶ Iniciar</button>` : ''}
+        <button onclick="sbCambiarEstadoTodo('${t.id}','COMPLETADA','${nombre}','${contenedorId}')"
+          style="font-size:10px;padding:3px 8px;border:1px solid #2a7a3a;border-radius:3px;background:#f0faf2;cursor:pointer;color:#2a7a3a;">✓ Hecho</button>
+      </div>
+    </div>`).join('');
 
-  let html = `<div class="view-head">
-    <div>
-      <div class="view-title">RENDERS · VISUALIZACIÓN</div>
-      <div class="view-sub">${totalUnico} proyecto${totalUnico!==1?'s':''} con visualización asignada · Challan ${challan.length} · Pancho ${pancho.length} · Mauro ${mauro.length}</div>
+  contenedor.innerHTML = `
+    <div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--ink3);text-transform:uppercase;margin-bottom:8px;">
+      MIS TAREAS · ${todos.length} pendiente${todos.length!==1?'s':''}
     </div>
-  </div>`;
-
-  if (!totalUnico) {
-    html += `<div class="panel" style="background:var(--bg2);padding:24px;text-align:center;color:var(--ink3);font-size:13px;">
-      Ningún proyecto tiene visualización asignada en el Master.<br>
-      <span style="font-size:11px;">Rellena la columna VISUALIZACIÓN en el Excel para ver los proyectos aquí.</span>
+    ${rows}
+    <div style="margin-top:10px;">
+      <button onclick="sbFormNuevaTarea('${nombre}','${contenedorId}')"
+        style="font-size:11px;padding:5px 12px;border:1px dashed var(--line);border-radius:4px;background:transparent;cursor:pointer;color:var(--ink3);">+ Añadir tarea</button>
     </div>`;
-  } else {
-    html += renderSection('CHALLAN — Renders externos', challan, '#3a5a8b', '📐');
-    html += renderSection('PANCHO — Renders externos',  pancho,  '#5a3a8b', '📐');
-    html += renderSection('MAURO — 3D · IA · Renders',  mauro,   '#2a7a5a', '🖥');
+}
+
+async function sbCambiarEstadoTodo(id, nuevoEstado, responsable, contenedorId) {
+  await SB.patch('todos', id, { estado: nuevoEstado, updated_by: responsable });
+  await sbRenderTodosPersona(responsable, contenedorId);
+}
+
+function sbFormNuevaTarea(responsable, contenedorId) {
+  // Formulario inline simple
+  const contenedor = document.getElementById(contenedorId);
+  if (!contenedor) return;
+
+  // Proyectos disponibles para este responsable
+  const proyectos = (MASTER_DATA||[])
+    .filter(p => (p.equipo||[]).includes(responsable))
+    .map(p => `<option value="${p.nombre}">${p.nombre}</option>`).join('');
+
+  const formId = 'sb-form-tarea-' + Math.random().toString(36).slice(2,7);
+  const div = document.createElement('div');
+  div.id = formId;
+  div.style.cssText = 'margin-top:10px;padding:12px;background:var(--bg2);border-radius:6px;border:1px solid var(--line);';
+  div.innerHTML = `
+    <div style="font-size:11px;font-weight:600;color:var(--ink2);margin-bottom:8px;">NUEVA TAREA</div>
+    <select id="${formId}-proy" style="width:100%;font-size:12px;padding:5px;margin-bottom:6px;border:1px solid var(--line);border-radius:3px;background:var(--bg1);">
+      <option value="">— Proyecto —</option>${proyectos}
+    </select>
+    <textarea id="${formId}-desc" placeholder="Descripción de la tarea…"
+      style="width:100%;font-size:12px;padding:5px;height:54px;border:1px solid var(--line);border-radius:3px;resize:vertical;background:var(--bg1);box-sizing:border-box;"></textarea>
+    <div style="display:flex;gap:6px;margin-top:6px;">
+      <select id="${formId}-prio" style="font-size:11px;padding:4px;border:1px solid var(--line);border-radius:3px;background:var(--bg1);">
+        <option value="NORMAL">Normal</option>
+        <option value="ALTA">Alta</option>
+        <option value="URGENTE">Urgente</option>
+        <option value="BAJA">Baja</option>
+      </select>
+      <input id="${formId}-fecha" type="date" style="font-size:11px;padding:4px;border:1px solid var(--line);border-radius:3px;background:var(--bg1);">
+      <button onclick="sbGuardarTarea('${formId}','${responsable}','${contenedorId}')"
+        style="font-size:11px;padding:4px 12px;background:var(--burg,#4a2020);color:#fff;border:none;border-radius:3px;cursor:pointer;">Guardar</button>
+      <button onclick="document.getElementById('${formId}').remove()"
+        style="font-size:11px;padding:4px 10px;background:transparent;border:1px solid var(--line);border-radius:3px;cursor:pointer;color:var(--ink3);">✕</button>
+    </div>`;
+  contenedor.appendChild(div);
+}
+
+async function sbGuardarTarea(formId, responsable, contenedorId) {
+  const proy  = document.getElementById(formId+'-proy')?.value;
+  const desc  = document.getElementById(formId+'-desc')?.value?.trim();
+  const prio  = document.getElementById(formId+'-prio')?.value || 'NORMAL';
+  const fecha = document.getElementById(formId+'-fecha')?.value || null;
+
+  if (!proy || !desc) { alert('Indica proyecto y descripción.'); return; }
+
+  await SB.post('todos', {
+    proyecto: proy, responsable, descripcion: desc,
+    prioridad: prio, fecha_limite: fecha || null,
+    estado: 'PENDIENTE', origen: 'RESPONSABLE',
+    updated_by: responsable
+  });
+
+  document.getElementById(formId)?.remove();
+  await sbRenderTodosPersona(responsable, contenedorId);
+}
+
+/* ══════════════════════════════════════════════════════════
+   COMENTARIOS POR PROYECTO
+   ══════════════════════════════════════════════════════════ */
+
+async function sbRenderComentarios(proyectoNombre, contenedorId) {
+  const contenedor = document.getElementById(contenedorId);
+  if (!contenedor) return;
+
+  contenedor.innerHTML = '<div style="font-size:12px;color:var(--ink3);padding:4px 0;">Cargando…</div>';
+
+  const comentarios = await SB.get('comentarios',
+    `proyecto=eq.${encodeURIComponent(proyectoNombre)}&order=created_at.desc&limit=20`
+  );
+
+  const usuario = sbUsuarioActual();
+  const esPM    = usuario === 'PM';
+
+  const renderC = (c) => {
+    const fecha = new Date(c.created_at).toLocaleDateString('es-ES',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+    const esSolicitud = c.tipo === 'SOLICITUD';
+    const colTipo = esSolicitud ? '#c8991a' : '#2a7a3a';
+    const labelTipo = esSolicitud ? 'SOLICITUD' : 'INFO';
+
+    let botonesPM = '';
+    if (esPM && esSolicitud && c.estado !== 'RESUELTA') {
+      botonesPM = `
+        <div style="display:flex;gap:6px;margin-top:8px;">
+          <button onclick="sbDecision('${c.id}','APROBADO','${proyectoNombre}','${contenedorId}')"
+            style="font-size:10px;padding:3px 10px;background:#f0faf2;border:1px solid #2a7a3a;border-radius:3px;cursor:pointer;color:#2a7a3a;font-weight:600;">✓ APROBAR</button>
+          <button onclick="sbDecision('${c.id}','RECHAZADO','${proyectoNombre}','${contenedorId}')"
+            style="font-size:10px;padding:3px 10px;background:#fef5f5;border:1px solid #c0392b;border-radius:3px;cursor:pointer;color:#c0392b;font-weight:600;">✕ RECHAZAR</button>
+          <button onclick="sbDecision('${c.id}','MAS_INFO','${proyectoNombre}','${contenedorId}')"
+            style="font-size:10px;padding:3px 10px;background:#fafaf8;border:1px solid #888;border-radius:3px;cursor:pointer;color:#555;">? MÁS INFO</button>
+        </div>`;
+    }
+
+    const estadoBadge = c.estado === 'RESUELTA'
+      ? '<span style="font-size:9px;background:#e8f5e9;color:#2a7a3a;padding:1px 6px;border-radius:3px;margin-left:6px;">RESUELTA</span>'
+      : (c.estado === 'PENDIENTE_PM' ? '<span style="font-size:9px;background:#fff8e1;color:#c8991a;padding:1px 6px;border-radius:3px;margin-left:6px;">PENDIENTE PM</span>' : '');
+
+    return `
+      <div style="padding:10px 0;border-bottom:1px solid var(--line);">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+          <span style="font-size:9px;font-weight:700;color:${colTipo};letter-spacing:.08em;">${labelTipo}</span>
+          <span style="font-size:11px;font-weight:600;color:var(--ink1);">${c.autor}</span>
+          <span style="font-size:10px;color:var(--ink3);">${fecha}</span>
+          ${estadoBadge}
+        </div>
+        <div style="font-size:13px;color:var(--ink1);line-height:1.5;">${c.texto}</div>
+        ${botonesPM}
+        ${c.decision_texto ? `<div style="font-size:11px;color:var(--ink3);margin-top:6px;padding:6px 8px;background:var(--bg2);border-radius:3px;">→ ${c.decision_texto}</div>` : ''}
+      </div>`;
+  };
+
+  const listaHtml = comentarios.length
+    ? comentarios.map(renderC).join('')
+    : '<div style="font-size:12px;color:var(--ink3);padding:8px 0;">Sin comentarios aún.</div>';
+
+  contenedor.innerHTML = `
+    <div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--ink3);text-transform:uppercase;margin-bottom:8px;">
+      COMENTARIOS E INCIDENCIAS
+    </div>
+    ${listaHtml}
+    <div style="margin-top:12px;">
+      <button onclick="sbFormComentario('${proyectoNombre}','${contenedorId}','INFO')"
+        style="font-size:11px;padding:5px 10px;border:1px solid var(--line);border-radius:4px;background:transparent;cursor:pointer;color:var(--ink2);margin-right:6px;">+ Información</button>
+      <button onclick="sbFormComentario('${proyectoNombre}','${contenedorId}','SOLICITUD')"
+        style="font-size:11px;padding:5px 10px;border:1px solid #c8991a;border-radius:4px;background:#fffbf0;cursor:pointer;color:#c8991a;">⚑ Solicitud al PM</button>
+    </div>`;
+}
+
+function sbFormComentario(proyecto, contenedorId, tipo) {
+  const formId = 'sb-form-com-' + Math.random().toString(36).slice(2,7);
+  const esSolicitud = tipo === 'SOLICITUD';
+  const div = document.createElement('div');
+  div.id = formId;
+  div.style.cssText = 'margin-top:10px;padding:12px;background:var(--bg2);border-radius:6px;border:1px solid var(--line);';
+  div.innerHTML = `
+    <div style="font-size:11px;font-weight:600;color:${esSolicitud?'#c8991a':'#2a7a3a'};margin-bottom:8px;">
+      ${esSolicitud ? '⚑ NUEVA SOLICITUD AL PM' : '+ INFORMACIÓN / INCIDENCIA'}
+    </div>
+    <input id="${formId}-autor" placeholder="Tu nombre…"
+      style="width:100%;font-size:12px;padding:5px;margin-bottom:6px;border:1px solid var(--line);border-radius:3px;background:var(--bg1);box-sizing:border-box;">
+    <textarea id="${formId}-texto" placeholder="${esSolicitud?'Describe la solicitud o decisión que necesitas…':'Describe la incidencia o información…'}"
+      style="width:100%;font-size:12px;padding:5px;height:64px;border:1px solid var(--line);border-radius:3px;resize:vertical;background:var(--bg1);box-sizing:border-box;"></textarea>
+    <div style="display:flex;gap:6px;margin-top:6px;">
+      <button onclick="sbGuardarComentario('${formId}','${proyecto}','${tipo}','${contenedorId}')"
+        style="font-size:11px;padding:4px 12px;background:var(--burg,#4a2020);color:#fff;border:none;border-radius:3px;cursor:pointer;">Enviar</button>
+      <button onclick="document.getElementById('${formId}').remove()"
+        style="font-size:11px;padding:4px 10px;background:transparent;border:1px solid var(--line);border-radius:3px;cursor:pointer;color:var(--ink3);">✕</button>
+    </div>`;
+  document.getElementById(contenedorId).appendChild(div);
+}
+
+async function sbGuardarComentario(formId, proyecto, tipo, contenedorId) {
+  const autor = document.getElementById(formId+'-autor')?.value?.trim();
+  const texto = document.getElementById(formId+'-texto')?.value?.trim();
+  if (!autor || !texto) { alert('Rellena nombre y texto.'); return; }
+
+  const esSolicitud = tipo === 'SOLICITUD';
+  const com = await SB.post('comentarios', {
+    proyecto, autor, texto, tipo,
+    requiere_aprobacion: esSolicitud,
+    estado: esSolicitud ? 'PENDIENTE_PM' : 'INFO'
+  });
+
+  if (esSolicitud && com) {
+    // Notificar al PM por email
+    await SB.notificar('nueva_solicitud', proyecto, autor, texto);
   }
 
-  el.innerHTML = html;
+  document.getElementById(formId)?.remove();
+  await sbRenderComentarios(proyecto, contenedorId);
+}
+
+async function sbDecision(comentarioId, decision, proyecto, contenedorId) {
+  const labels = { APROBADO:'✓ Aprobado', RECHAZADO:'✕ Rechazado', MAS_INFO:'Se solicita más información' };
+  const texto  = labels[decision] || decision;
+
+  // Registrar en aprobaciones
+  await SB.post('aprobaciones', {
+    comentario_id: comentarioId,
+    decision,
+    decidido_por: 'PM',
+    notas: texto
+  });
+
+  // Marcar comentario como resuelto
+  await SB.patch('comentarios', comentarioId, {
+    estado: 'RESUELTA',
+    decision_texto: texto
+  });
+
+  // Notificar (para futura extensión)
+  // await SB.notificar('aprobacion', proyecto, 'PM', texto);
+
+  await sbRenderComentarios(proyecto, contenedorId);
+}
+
+/* ── sbInyectarTodosEnVista — ver función abajo ─────────── */
+
+/* ══════════════════════════════════════════════════════════
+   INYECCIÓN EN PESTAÑAS DE PERSONAS
+   Se llama desde activateTab cuando la pestaña es de persona
+   ══════════════════════════════════════════════════════════ */
+
+function sbInyectarTodosEnVista(nombre) {
+  setTimeout(() => {
+    const view = document.getElementById('view');
+    if (!view) return;
+    if (view.querySelector('[data-sb-todos]')) return;
+
+    const secId = 'sb-todos-' + nombre.toLowerCase().replace(/[\s\W]+/g,'-');
+    const sec = document.createElement('div');
+    sec.setAttribute('data-sb-todos', '1');
+    sec.style.cssText = 'margin:0 0 20px;padding:14px 18px;background:#f4f1ec;border:1px solid #e8e4dc;border-radius:8px;';
+    sec.innerHTML = `<div id="${secId}"><div style="font-size:12px;color:var(--ink3);">Cargando tareas…</div></div>`;
+
+    const primerPanel = view.querySelector('.panel');
+    if (primerPanel) primerPanel.parentNode.insertBefore(sec, primerPanel);
+    else view.appendChild(sec);
+
+    sbRenderTodosPersona(nombre, secId);
+  }, 80);
 }
 
 document.addEventListener('DOMContentLoaded', init);
