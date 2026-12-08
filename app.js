@@ -1591,16 +1591,20 @@ function renderPersona(nombre) {
       if (n === 'ALERTA')   return '#e67e22';
       return '#c8991a';
     };
+    // Mapa global para recuperar metadatos del check sin incrustarlos en HTML
+    if (!window._sbTodoMeta) window._sbTodoMeta = {};
     const rows = todoItems.map(p => {
       const acciones = p.obs.split(/[·\n]/).map(a => a.trim()).filter(Boolean);
       return acciones.map((a, i) => {
-        const checkKey = btoa(unescape(encodeURIComponent((nombre + '|' + p.nombre + '|' + a).slice(0,120)))).replace(/[^a-zA-Z0-9]/g,'').slice(0,32);
+        const raw = (nombre + '|' + p.nombre + '|' + a).slice(0,120);
+        const checkKey = btoa(unescape(encodeURIComponent(raw))).replace(/[^a-zA-Z0-9]/g,'').slice(0,32);
+        window._sbTodoMeta[checkKey] = { responsable: nombre, proyecto: p.nombre, accion: a };
         return `
         <div id="todo-row-${checkKey}" style="display:flex;align-items:center;gap:10px;padding:5px 0;${i > 0 ? 'padding-left:110px;' : ''}border-bottom:1px solid rgba(0,0,0,0.05);">
           ${i === 0 ? `<span style="font-size:10px;font-weight:600;color:${nivelColor(p.atencion)};min-width:100px;letter-spacing:.04em;text-transform:uppercase;flex-shrink:0;">${p.nombre}</span>` : '<span style="min-width:100px;flex-shrink:0;"></span>'}
           <input type="checkbox" id="chk-${checkKey}"
             style="width:15px;height:15px;flex-shrink:0;cursor:pointer;accent-color:#4a2020;"
-            onchange="sbToggleTodoCheck(this,'${checkKey}','${nombre}','${p.nombre.replace(/'/g,'\\'')}','${a.replace(/'/g,'\\'').replace(/"/g,'&quot;').slice(0,80)}')">
+            onchange="sbToggleTodoCheck(this,'${checkKey}')">
           <label for="chk-${checkKey}" id="lbl-${checkKey}"
             style="font-size:13px;color:var(--ink1);flex:1;cursor:pointer;">— ${a}</label>
         </div>`;
@@ -2102,8 +2106,9 @@ async function sbCargarChecks() {
   return mapa;
 }
 
-async function sbToggleTodoCheck(checkbox, checkKey, responsable, proyecto, accion) {
+async function sbToggleTodoCheck(checkbox, checkKey) {
   const hecho = checkbox.checked;
+  const meta  = (window._sbTodoMeta || {})[checkKey] || {};
   const clave = 'todocheck_' + checkKey;
 
   // Guardar en Supabase (upsert via POST con Prefer: resolution=merge-duplicates)
