@@ -975,12 +975,16 @@ function buildTabs() {
 }
 
 function activateTab(id) {
+  if (id === 'javi' && !sbPmDesbloqueado()) {
+    sbPedirPin(() => activateTab('javi'), () => { if (curTab === 'javi' || !curTab) activateTab('alejandra'); });
+    return;
+  }
   curTab = id;
   document.querySelectorAll('#tabs .tab').forEach(b =>
     b.classList.toggle('active', b.dataset.tab === id));
 
   if      (id === 'alejandra') renderAlejandra();
-  else if (id === 'javi')      renderJavi();
+  else if (id === 'javi')      { renderJavi(); sbInyectarCierreCiclo(); }
   else if (id.startsWith('p__')) {
     const slug   = id.slice(3);
     // Buscar la persona cuyo slug coincida
@@ -2111,6 +2115,92 @@ const SB = {
 };
 
 /* ── Quién está usando la app ahora mismo ──────────────────── */
+
+/* ══════════════════════════════════════════════════════════
+   PIN DEL PM (barrera ligera: evita clics ajenos, no protege la API)
+   Solo se guarda la huella SHA-256, no el PIN.
+   ══════════════════════════════════════════════════════════ */
+const SB_PIN_HASH = 'f6559aa1316cdb9dac847a05e5bd9ce7a980faae3bb658a2f619f4b0b1822413';
+
+function sbPmDesbloqueado() {
+  try { return sessionStorage.getItem('sb_pm') === '1'; } catch { return window._sbPm === true; }
+}
+
+async function sbHash(txt) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
+  return [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2,'0')).join('');
+}
+
+function sbPedirPin(onOk, onCancel) {
+  if (document.getElementById('sb-pin-bg')) return;
+  const bg = document.createElement('div');
+  bg.id = 'sb-pin-bg';
+  bg.style.cssText = 'position:fixed;inset:0;background:rgba(40,25,25,.55);z-index:9999;display:flex;align-items:center;justify-content:center;';
+  bg.innerHTML = `
+    <div style="background:var(--bg1,#fff);padding:24px 28px;border-radius:8px;width:290px;box-shadow:0 8px 30px rgba(0,0,0,.25);">
+      <div style="font-size:10px;font-weight:700;letter-spacing:.1em;color:var(--ink3);margin-bottom:10px;">ACCESO PM</div>
+      <input id="sb-pin-in" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN"
+        style="width:100%;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:4px;box-sizing:border-box;">
+      <div id="sb-pin-err" style="font-size:11px;color:#c0392b;min-height:16px;margin-top:6px;"></div>
+      <div style="display:flex;gap:8px;margin-top:6px;">
+        <button id="sb-pin-ok" style="flex:1;font-size:12px;padding:7px;background:var(--burg,#4a2020);color:#fff;border:none;border-radius:4px;cursor:pointer;">Entrar</button>
+        <button id="sb-pin-no" style="font-size:12px;padding:7px 12px;background:transparent;border:1px solid var(--line);border-radius:4px;cursor:pointer;color:var(--ink3);">Cancelar</button>
+      </div>
+    </div>`;
+  document.body.appendChild(bg);
+  const inp = document.getElementById('sb-pin-in');
+  inp.focus();
+  const cerrar = () => bg.remove();
+  const intentar = async () => {
+    const h = await sbHash(inp.value.trim());
+    if (h === SB_PIN_HASH) {
+      try { sessionStorage.setItem('sb_pm','1'); } catch { window._sbPm = true; }
+      cerrar(); onOk && onOk();
+    } else {
+      document.getElementById('sb-pin-err').textContent = 'PIN incorrecto';
+      inp.value = ''; inp.focus();
+    }
+  };
+  document.getElementById('sb-pin-ok').onclick = intentar;
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') intentar(); });
+  document.getElementById('sb-pin-no').onclick = () => { cerrar(); onCancel && onCancel(); };
+}
+
+/* ══════════════════════════════════════════════════════════
+   CIERRE DE CICLO (global, tras la reunión del viernes)
+   Guarda la fecha de corte en config y reinicia los checks de TO-DO.
+   ══════════════════════════════════════════════════════════ */
+async function sbCerrarCiclo() {
+  if (!sbPmDesbloqueado()) return;
+  if (!confirm('¿Cerrar el ciclo semanal?\n\n- Los comentarios informativos actuales pasan al histórico.\n- Se reinician los checks de TO-DO.\n- Las solicitudes pendientes NO se tocan.')) return;
+  const ahora = new Date().toISOString();
+  try {
+    await fetch(`${SB.url}/rest/v1/config`, {
+      method: 'POST',
+      headers: { ...SB._h(), 'Prefer': 'resolution=merge-duplicates' },
+      body: JSON.stringify({ clave: 'ciclo_inicio', valor: ahora })
+    });
+    await fetch(`${SB.url}/rest/v1/config?clave=like.todocheck_%25`, {
+      method: 'PATCH',
+      headers: SB._h(),
+      body: JSON.stringify({ valor: '0' })
+    });
+  } catch { alert('No se pudo cerrar el ciclo. Inténtalo de nuevo.'); return; }
+  const b = document.getElementById('sb-cierre-msg');
+  if (b) b.textContent = 'Ciclo cerrado ' + new Date().toLocaleString('es-ES',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+}
+
+function sbInyectarCierreCiclo() {
+  const view = document.getElementById('view');
+  if (!view || document.getElementById('sb-cierre-bar') || !sbPmDesbloqueado()) return;
+  view.insertAdjacentHTML('afterbegin', `
+    <div id="sb-cierre-bar" style="display:flex;align-items:center;gap:12px;justify-content:flex-end;margin:0 0 10px;">
+      <span id="sb-cierre-msg" style="font-size:11px;color:var(--ink3);"></span>
+      <button onclick="sbCerrarCiclo()"
+        style="font-size:11px;padding:5px 12px;border:1px solid var(--line);border-radius:4px;background:transparent;cursor:pointer;color:var(--ink2);">Cerrar ciclo del viernes</button>
+    </div>`);
+}
+
 function sbUsuarioActual() {
   // Se determina por la pestaña activa: si eres Javier → 'PM'
   // Si eres una persona del equipo → tu nombre
@@ -2242,12 +2332,15 @@ async function sbRenderComentarios(proyectoNombre, contenedorId) {
 
   contenedor.innerHTML = '<div style="font-size:12px;color:var(--ink3);padding:4px 0;">Cargando…</div>';
 
+  const cfgCiclo = await SB.get('config', 'clave=eq.ciclo_inicio');
+  const corte = (cfgCiclo && cfgCiclo[0] && cfgCiclo[0].valor) ? new Date(cfgCiclo[0].valor) : null;
+
   const comentarios = await SB.get('comentarios',
     `proyecto=eq.${encodeURIComponent(proyectoNombre)}&order=created_at.desc&limit=60`
   );
 
   const usuario = sbUsuarioActual();
-  const esPM    = usuario === 'PM';
+  const esPM    = usuario === 'PM' && sbPmDesbloqueado();
 
   const renderC = (c) => {
     const fecha = new Date(c.created_at).toLocaleDateString('es-ES',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
@@ -2286,7 +2379,8 @@ async function sbRenderComentarios(proyectoNombre, contenedorId) {
       </div>`;
   };
 
-  const esHist  = c => c.estado_revision === 'APROBADO' || c.estado_revision === 'RECHAZADO';
+  const esHist  = c => c.estado_revision === 'APROBADO' || c.estado_revision === 'RECHAZADO'
+    || (c.tipo !== 'SOLICITUD' && corte && new Date(c.created_at) < corte);
   const activos = comentarios.filter(c => !esHist(c));
   const hist    = comentarios.filter(esHist);
 
@@ -2300,7 +2394,7 @@ async function sbRenderComentarios(proyectoNombre, contenedorId) {
 
   const histHtml = hist.length
     ? `<details style="margin-top:10px;">
-         <summary style="font-size:11px;color:var(--ink3);cursor:pointer;">Histórico de solicitudes (${hist.length})</summary>
+         <summary style="font-size:11px;color:var(--ink3);cursor:pointer;">Histórico (${hist.length})</summary>
          ${hist.map(renderH).join('')}
        </details>`
     : '';
