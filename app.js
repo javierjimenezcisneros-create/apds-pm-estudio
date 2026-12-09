@@ -1594,7 +1594,7 @@ function renderPersona(nombre) {
     // Mapa global para recuperar metadatos del check sin incrustarlos en HTML
     if (!window._sbTodoMeta) window._sbTodoMeta = {};
     const rows = todoItems.map(p => {
-      const acciones = p.obs.split(/[·\n]/).map(a => a.trim()).filter(Boolean);
+      const acciones = p.obs.split(/[\u00B7\n]/).map(a => a.trim()).filter(Boolean);
       return acciones.map((a, i) => {
         const raw = (nombre + '|' + p.nombre + '|' + a).slice(0,120);
         const checkKey = btoa(unescape(encodeURIComponent(raw))).replace(/[^a-zA-Z0-9]/g,'').slice(0,32);
@@ -1780,11 +1780,11 @@ function init() {
 
 const SB = {
   url: 'https://jbntfrdosvzpfbsqpjne.supabase.co',
-  key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpibnRmcmRvc3Z6cGZic3Fwam5lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MzM3Njk0NTgsImV4cCI6MjA0OTM0NTQ1OH0.JfORsXFO1fFe00EM7sWRUSJAONPDtjPJMuH6y3VRPSI',
+  key: 'sb_publishable_gmTWuPBOxvzUG_3CQCPDMQ_NtkEJg7b',
   WORKER: 'https://apds-email.javierjimenezcisneros.workers.dev/',
 
   _h() {
-    return { 'Content-Type':'application/json', 'apikey': this.key, 'Authorization': 'Bearer '+this.key };
+    return { 'Content-Type':'application/json', 'apikey': this.key };
   },
 
   async get(tabla, params='') {
