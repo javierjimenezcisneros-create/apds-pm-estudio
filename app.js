@@ -1978,7 +1978,7 @@ async function sbRenderComentarios(proyectoNombre, contenedorId) {
     const labelTipo = esSolicitud ? 'SOLICITUD' : 'INFO';
 
     let botonesPM = '';
-    if (esPM && esSolicitud && c.estado_revision !== 'RESUELTA') {
+    if (esPM && esSolicitud && (c.estado_revision === 'PENDIENTE' || c.estado_revision === 'MAS_INFO')) {
       botonesPM = `
         <div style="display:flex;gap:6px;margin-top:8px;">
           <button onclick="sbDecision('${c.id}','APROBADO','${proyectoNombre}','${contenedorId}')"
@@ -1990,9 +1990,9 @@ async function sbRenderComentarios(proyectoNombre, contenedorId) {
         </div>`;
     }
 
-    const estadoBadge = c.estado_revision === 'RESUELTA'
-      ? '<span style="font-size:9px;background:#e8f5e9;color:#2a7a3a;padding:1px 6px;border-radius:3px;margin-left:6px;">RESUELTA</span>'
-      : (c.estado_revision === 'PENDIENTE_PM' ? '<span style="font-size:9px;background:#fff8e1;color:#c8991a;padding:1px 6px;border-radius:3px;margin-left:6px;">PENDIENTE PM</span>' : '');
+    const estadoBadge = (c.estado_revision === 'APROBADO' || c.estado_revision === 'RECHAZADO')
+      ? '<span style="font-size:9px;background:#e8f5e9;color:#2a7a3a;padding:1px 6px;border-radius:3px;margin-left:6px;">'+c.estado_revision+'</span>'
+      : (c.estado_revision === 'PENDIENTE' ? '<span style="font-size:9px;background:#fff8e1;color:#c8991a;padding:1px 6px;border-radius:3px;margin-left:6px;">PENDIENTE PM</span>' : '');
 
     return `
       <div style="padding:10px 0;border-bottom:1px solid var(--line);">
@@ -2057,7 +2057,7 @@ async function sbGuardarComentario(formId, proyecto, tipo, contenedorId) {
   const com = await SB.post('comentarios', {
     proyecto, autor, texto, tipo,
     requiere_aprobacion: esSolicitud,
-    estado_revision: esSolicitud ? 'PENDIENTE_PM' : 'INFO'
+    estado_revision: esSolicitud ? 'PENDIENTE' : null
   });
 
   if (esSolicitud && com) {
@@ -2083,8 +2083,7 @@ async function sbDecision(comentarioId, decision, proyecto, contenedorId) {
 
   // Marcar comentario como resuelto
   await SB.patch('comentarios', comentarioId, {
-    estado_revision: 'RESUELTA',
-    decision_texto: texto
+    estado_revision: decision
   });
 
   // Notificar (para futura extensión)
