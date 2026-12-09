@@ -2243,7 +2243,7 @@ async function sbRenderComentarios(proyectoNombre, contenedorId) {
   contenedor.innerHTML = '<div style="font-size:12px;color:var(--ink3);padding:4px 0;">Cargando…</div>';
 
   const comentarios = await SB.get('comentarios',
-    `proyecto=eq.${encodeURIComponent(proyectoNombre)}&order=created_at.desc&limit=20`
+    `proyecto=eq.${encodeURIComponent(proyectoNombre)}&order=created_at.desc&limit=60`
   );
 
   const usuario = sbUsuarioActual();
@@ -2286,15 +2286,31 @@ async function sbRenderComentarios(proyectoNombre, contenedorId) {
       </div>`;
   };
 
-  const listaHtml = comentarios.length
-    ? comentarios.map(renderC).join('')
-    : '<div style="font-size:12px;color:var(--ink3);padding:8px 0;">Sin comentarios aún.</div>';
+  const esHist  = c => c.estado_revision === 'APROBADO' || c.estado_revision === 'RECHAZADO';
+  const activos = comentarios.filter(c => !esHist(c));
+  const hist    = comentarios.filter(esHist);
+
+  const renderH = (c) => renderC(c).replace(/(<div style="font-size:13px[^>]*>[^<]*<\/div>)/,
+    '$1' + (c.estado_revision === 'APROBADO'
+      ? '<div style="font-size:11px;color:#c8991a;margin-top:4px;">Pendiente de volcar al Excel</div>' : ''));
+
+  const listaHtml = activos.length
+    ? activos.map(renderC).join('')
+    : '<div style="font-size:12px;color:var(--ink3);padding:8px 0;">Sin comentarios activos.</div>';
+
+  const histHtml = hist.length
+    ? `<details style="margin-top:10px;">
+         <summary style="font-size:11px;color:var(--ink3);cursor:pointer;">Histórico de solicitudes (${hist.length})</summary>
+         ${hist.map(renderH).join('')}
+       </details>`
+    : '';
 
   contenedor.innerHTML = `
     <div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--ink3);text-transform:uppercase;margin-bottom:8px;">
       COMENTARIOS E INCIDENCIAS
     </div>
     ${listaHtml}
+    ${histHtml}
     <div style="margin-top:12px;">
       <button onclick="sbFormComentario('${proyectoNombre}','${contenedorId}','INFO')"
         style="font-size:11px;padding:5px 10px;border:1px solid var(--line);border-radius:4px;background:transparent;cursor:pointer;color:var(--ink2);margin-right:6px;">+ Información</button>
@@ -2356,7 +2372,7 @@ async function sbDecision(comentarioId, decision, proyecto, contenedorId) {
     comentario_id: comentarioId,
     decision,
     decidido_por: 'PM',
-    notas: texto
+    respuesta: texto
   });
 
   // Marcar comentario como resuelto
