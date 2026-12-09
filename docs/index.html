@@ -2115,7 +2115,7 @@ function sbUsuarioActual() {
   // Se determina por la pestaña activa: si eres Javier → 'PM'
   // Si eres una persona del equipo → tu nombre
   const tab = document.querySelector('.tab.active')?.dataset?.tab;
-  if (!tab || tab === 'alejandra' || tab === 'javier') return 'PM';
+  if (!tab || tab === 'alejandra' || tab === 'javier' || tab === 'javi') return 'PM';
   return tab.charAt(0).toUpperCase() + tab.slice(1);
 }
 
