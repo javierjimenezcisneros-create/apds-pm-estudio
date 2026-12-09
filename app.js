@@ -2104,7 +2104,7 @@ async function sbRenderComentarios(proyectoNombre, contenedorId) {
   const esHist  = c => c.estado_revision === 'APROBADO' || c.estado_revision === 'RECHAZADO'
     || (c.tipo !== 'SOLICITUD' && corte && new Date(c.created_at) < corte);
   const activos = comentarios.filter(c => !esHist(c));
-  const hist    = comentarios.filter(esHist);
+  const hist    = comentarios.filter(c => esHist(c) && c.estado_revision !== 'RECHAZADO');
 
   const renderH = (c) => renderC(c).replace(/(<div style="font-size:13px[^>]*>[^<]*<\/div>)/,
     '$1' + (c.estado_revision === 'APROBADO'
