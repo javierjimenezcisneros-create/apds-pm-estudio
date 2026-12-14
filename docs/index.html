@@ -871,12 +871,14 @@ function openModal(id) {
     sec.innerHTML = `<div id="${secId}"><div style="font-size:12px;color:var(--ink3);">Cargando comentarios…</div></div>`;
     foot.parentNode.insertBefore(sec, foot);
     sbRenderComentarios(titulo, secId);
+    if (sbPmDesbloqueado() && sbUsuarioActual() === 'PM') sbMarcarVisto(titulo);
   }, 60);
 }
 
 function closeModal() {
   document.getElementById('modal-bg')?.remove();
   _modalId = null;
+  if (curTab === 'javi') sbInyectarPendientesPM();
 }
 
 /* ── Agrupación de personas por departamento ─────────────── */
@@ -984,7 +986,7 @@ function activateTab(id) {
     b.classList.toggle('active', b.dataset.tab === id));
 
   if      (id === 'alejandra') renderAlejandra();
-  else if (id === 'javi')      { renderJavi(); sbInyectarCierreCiclo(); }
+  else if (id === 'javi')      { renderJavi(); sbInyectarCierreCiclo(); sbInyectarPendientesPM(); }
   else if (id.startsWith('p__')) {
     const slug   = id.slice(3);
     // Buscar la persona cuyo slug coincida
@@ -2361,19 +2363,27 @@ async function sbRenderComentarios(proyectoNombre, contenedorId) {
         </div>`;
     }
 
+    window._sbCom = window._sbCom || {};
+    window._sbCom[c.id] = { texto: c.texto, autor: c.autor, tipo: c.tipo, estado: c.estado_revision, proyecto: proyectoNombre };
+    const editable = c.estado_revision !== 'APROBADO' && c.estado_revision !== 'RECHAZADO';
+    const editLink = editable
+      ? `<a onclick="sbEditarComentario('${c.id}','${contenedorId}')" style="font-size:10px;color:var(--ink3);cursor:pointer;text-decoration:underline;display:inline-block;margin-top:4px;">Editar</a>`
+      : '';
+
     const estadoBadge = (c.estado_revision === 'APROBADO' || c.estado_revision === 'RECHAZADO')
       ? '<span style="font-size:9px;background:#e8f5e9;color:#2a7a3a;padding:1px 6px;border-radius:3px;margin-left:6px;">'+c.estado_revision+'</span>'
       : (c.estado_revision === 'PENDIENTE' ? '<span style="font-size:9px;background:#fff8e1;color:#c8991a;padding:1px 6px;border-radius:3px;margin-left:6px;">PENDIENTE PM</span>' : '');
 
     return `
-      <div style="padding:10px 0;border-bottom:1px solid var(--line);">
+      <div id="com-${c.id}" style="padding:10px 0;border-bottom:1px solid var(--line);">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
           <span style="font-size:9px;font-weight:700;color:${colTipo};letter-spacing:.08em;">${labelTipo}</span>
-          <span style="font-size:11px;font-weight:600;color:var(--ink1);">${c.autor}</span>
+          <span style="font-size:11px;font-weight:600;color:var(--ink1);">${sbEsc(c.autor)}</span>
           <span style="font-size:10px;color:var(--ink3);">${fecha}</span>
           ${estadoBadge}
         </div>
-        <div style="font-size:13px;color:var(--ink1);line-height:1.5;">${c.texto}</div>
+        <div style="font-size:13px;color:var(--ink1);line-height:1.5;white-space:pre-wrap;">${sbEsc(c.texto)}</div>
+        ${editLink}
         ${botonesPM}
         ${c.decision_texto ? `<div style="font-size:11px;color:var(--ink3);margin-top:6px;padding:6px 8px;background:var(--bg2);border-radius:3px;">→ ${c.decision_texto}</div>` : ''}
       </div>`;
@@ -2558,6 +2568,155 @@ function sbInyectarTodosEnVista(nombre) {
 
     sbRenderTodosPersona(nombre, secId);
   }, 80);
+}
+
+
+/* ══════════════════════════════════════════════════════════
+   UTILIDADES, EDICIÓN DE COMENTARIOS Y PENDIENTES DEL PM
+   ══════════════════════════════════════════════════════════ */
+
+// Escapa texto de usuario antes de insertarlo como HTML
+function sbEsc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, ch => (
+    {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+
+function sbEditarComentario(id, contenedorId) {
+  const c = (window._sbCom || {})[id];
+  if (!c) return;
+  const formId = 'sb-edit-' + id.slice(0, 8);
+  if (document.getElementById(formId)) return;
+  const esPM = sbPmDesbloqueado() && sbUsuarioActual() === 'PM';
+  const div = document.createElement('div');
+  div.id = formId;
+  div.style.cssText = 'margin-top:8px;padding:10px;background:var(--bg2);border-radius:6px;border:1px solid var(--line);';
+  div.innerHTML = `
+    <textarea id="${formId}-texto"
+      style="width:100%;font-size:12px;padding:5px;height:64px;border:1px solid var(--line);border-radius:3px;resize:vertical;background:var(--bg1);box-sizing:border-box;"></textarea>
+    ${esPM ? '' : `<input id="${formId}-autor" placeholder="Tu nombre (el mismo del comentario)…"
+      style="width:100%;font-size:12px;padding:5px;margin-top:6px;border:1px solid var(--line);border-radius:3px;background:var(--bg1);box-sizing:border-box;">`}
+    <div id="${formId}-err" style="font-size:11px;color:#c0392b;min-height:14px;margin-top:4px;"></div>
+    <div style="display:flex;gap:6px;margin-top:4px;">
+      <button onclick="sbGuardarEdicion('${formId}','${id}','${contenedorId}')"
+        style="font-size:11px;padding:4px 12px;background:var(--burg,#4a2020);color:#fff;border:none;border-radius:3px;cursor:pointer;">Guardar</button>
+      <button onclick="document.getElementById('${formId}').remove()"
+        style="font-size:11px;padding:4px 10px;background:transparent;border:1px solid var(--line);border-radius:3px;cursor:pointer;color:var(--ink3);">✕</button>
+    </div>`;
+  document.getElementById('com-' + id)?.appendChild(div);
+  document.getElementById(formId + '-texto').value = c.texto || '';
+}
+
+async function sbGuardarEdicion(formId, id, contenedorId) {
+  const c = (window._sbCom || {})[id];
+  if (!c) return;
+  const err   = document.getElementById(formId + '-err');
+  const texto = document.getElementById(formId + '-texto')?.value?.trim();
+  if (!texto) { if (err) err.textContent = 'El texto no puede estar vacío.'; return; }
+  const esPM = sbPmDesbloqueado() && sbUsuarioActual() === 'PM';
+  if (!esPM) {
+    const quien = document.getElementById(formId + '-autor')?.value?.trim().toLowerCase();
+    if (!quien || quien !== String(c.autor || '').trim().toLowerCase()) {
+      if (err) err.textContent = 'Solo puede editarlo quien lo escribió.'; return;
+    }
+  }
+  const datos = { texto };
+  // Si el PM pidió más información y el autor la añade, vuelve a quedar pendiente de contestar
+  if (!esPM && c.tipo === 'SOLICITUD' && c.estado === 'MAS_INFO') datos.estado_revision = 'PENDIENTE';
+
+  const r = await SB.patch('comentarios', id, datos);
+  if (!r) { if (err) err.textContent = 'No se pudo guardar. Inténtalo de nuevo.'; return; }
+
+  if (!esPM && c.tipo === 'SOLICITUD') {
+    await SB.notificar('nueva_solicitud', c.proyecto, c.autor, '[Solicitud editada] ' + texto);
+  }
+  await sbRenderComentarios(c.proyecto, contenedorId);
+}
+
+/* ── Pendientes de contestar (pestaña de Javier) ────────────── */
+function sbVistoKey(nombre) {
+  return 'visto_' + btoa(unescape(encodeURIComponent(nombre))).replace(/[^a-zA-Z0-9]/g, '').slice(0, 40);
+}
+
+async function sbMarcarVisto(nombre) {
+  try {
+    await fetch(`${SB.url}/rest/v1/config`, {
+      method: 'POST',
+      headers: { ...SB._h(), 'Prefer': 'resolution=merge-duplicates' },
+      body: JSON.stringify({ clave: sbVistoKey(nombre), valor: new Date().toISOString() })
+    });
+  } catch { /* silencioso */ }
+}
+
+async function sbInyectarPendientesPM() {
+  if (!sbPmDesbloqueado()) return;
+  const [coms, vistos, cfgC] = await Promise.all([
+    SB.get('comentarios', 'order=created_at.desc&limit=300'),
+    SB.get('config', 'clave=like.visto_%25'),
+    SB.get('config', 'clave=eq.ciclo_inicio')
+  ]);
+  const view = document.getElementById('view');
+  if (!view || curTab !== 'javi') return;
+  document.getElementById('sb-pend-pm')?.remove();
+
+  const vistoMap = {};
+  (vistos || []).forEach(r => { vistoMap[r.clave] = r.valor; });
+  const corte = (cfgC && cfgC[0] && cfgC[0].valor) ? new Date(cfgC[0].valor) : null;
+
+  const porProy = {};
+  (coms || []).forEach(c => {
+    const esSol = c.tipo === 'SOLICITUD';
+    let k = null;
+    if (esSol && c.estado_revision === 'PENDIENTE') k = 'sol';
+    else if (esSol && c.estado_revision === 'MAS_INFO') k = 'espera';
+    else if (!esSol && !['javier','javi','pm'].includes(String(c.autor||'').trim().toLowerCase())) {
+      const f = new Date(c.created_at);
+      const v = vistoMap[sbVistoKey(c.proyecto)];
+      if ((!corte || f >= corte) && (!v || f > new Date(v))) k = 'info';
+    }
+    if (!k) return;
+    const p = porProy[c.proyecto] = porProy[c.proyecto] || { sol: 0, info: 0, espera: 0, ultimo: c };
+    p[k]++;
+  });
+
+  // Solo cuentan para el panel los que requieren al PM; "espera" se muestra pero no sube el proyecto
+  const entradas = Object.entries(porProy)
+    .sort((a, b) => ((b[1].sol > 0) - (a[1].sol > 0)) || (b[1].sol - a[1].sol)
+      || (new Date(b[1].ultimo.created_at) - new Date(a[1].ultimo.created_at)));
+  if (!entradas.length) return;
+
+  const idPorNombre = {};
+  (MASTER_DATA || []).forEach(p => { idPorNombre[p.nombre] = p.id; });
+
+  const filas = entradas.map(([nombre, p]) => {
+    const badges = [
+      p.sol    ? `<span style="font-size:10px;font-weight:700;color:#c8991a;">${p.sol} solicitud${p.sol !== 1 ? 'es' : ''} por contestar</span>` : '',
+      p.info   ? `<span style="font-size:10px;font-weight:600;color:#2a7a3a;">${p.info} información nueva</span>` : '',
+      p.espera ? `<span style="font-size:10px;color:var(--ink3);">${p.espera} esperando info del equipo</span>` : ''
+    ].filter(Boolean).join(' · ');
+    const u = p.ultimo;
+    const snippet = sbEsc(String(u.texto || '').slice(0, 140)) + (String(u.texto || '').length > 140 ? '…' : '');
+    const id = idPorNombre[nombre];
+    return `<div style="display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--rule);">
+      <div style="flex:1;min-width:0;">
+        <div style="font-size:13px;font-weight:600;color:var(--ink1);${id ? 'cursor:pointer;' : ''}" ${id ? `data-open="${id}"` : ''}>${sbEsc(nombre)}</div>
+        <div style="margin:2px 0 4px;">${badges}</div>
+        <div style="font-size:11.5px;color:var(--ink2);"><span style="color:var(--ink3);">${sbEsc(u.autor)}:</span> ${snippet}</div>
+      </div>
+      ${id ? `<button class="btn-ver" data-open="${id}">VER PROYECTO →</button>` : ''}
+    </div>`;
+  }).join('');
+
+  const nPend = entradas.filter(([, p]) => p.sol || p.info).length;
+  const html = `<div id="sb-pend-pm" class="panel" style="background:rgba(200,153,26,.08);border-left:3px solid #c8991a;">
+    <div class="panel-head">
+      <span class="eyebrow" style="color:#8b6a10;">PENDIENTES DE CONTESTAR</span>
+      <span style="font-size:11px;color:var(--ink3);font-weight:300;margin-left:6px;">${nPend} proyecto${nPend !== 1 ? 's' : ''}</span>
+    </div>
+    ${filas}
+  </div>`;
+  const nav = view.querySelector('.idx-nav');
+  if (nav) nav.insertAdjacentHTML('afterend', html);
+  else view.insertAdjacentHTML('afterbegin', html);
 }
 
 document.addEventListener('DOMContentLoaded', init);
